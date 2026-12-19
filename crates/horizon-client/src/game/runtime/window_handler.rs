@@ -386,8 +386,25 @@ impl Game<'_> {
                 && self.server_packs.prompt.is_none()
                 && !self.dialog_open()
                 && !self.pause;
-            if self.captured != want {
-                self.capture(want);
+            if want {
+                // A touch screen often has no pointer to grab (`set_cursor_grab` fails), and
+                // `touch_grab` then stands in with `agent_pointer`. `capture(true)` clears
+                // that stand-in on every call, so retrying it each frame while the grab
+                // fails wiped it before `apply_mouse_look` ran and dropped every look
+                // drag. Retry a failed grab only about once a second, and keep the
+                // stand-in at once, so the pointer is never left unheld between frames.
+                if !self.captured && (!self.agent_pointer || self.frames % 60 == 0) {
+                    self.capture(true);
+                    if !self.captured
+                        && self.keyboard_mouse
+                        && self.lan_acting.is_none()
+                        && !self.splitscreen.guest
+                    {
+                        self.agent_pointer = true;
+                    }
+                }
+            } else if self.captured {
+                self.capture(false);
             }
         }
         horizon_client::spans::time("pads", || self.poll_pads(event_loop));
